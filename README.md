@@ -4,7 +4,7 @@ Interactive tool for **windowing effects and spectral leakage**: compare common 
 sinusoids and measure main-lobe width, side-lobe levels and related figures of merit.
 EE4999 Signal Processing Project.
 
-- **Live app:** https://shirish-raj-gupta.github.io/Signal-Processing-Project/ (installable, works offline)
+- **Live app:** https://signal-processing-project.netlify.app/ (installable, works offline)
 - **Android:** the APK on the [`android-latest` release](https://github.com/shirish-raj-gupta/Signal-Processing-Project/releases/tag/android-latest)
 - **iOS:** add the live app to the home screen from Safari; the Capacitor project in `ios/` builds on macOS with Xcode
 
@@ -34,8 +34,8 @@ npm test           # unit + DOM tests
 npm run build      # type-check and production build (dist/)
 ```
 
-Every push to `main` runs the tests, publishes `dist/` to GitHub Pages (the `gh-pages` branch) and
-builds the Android APK (`.github/workflows/ci.yml`).
+Netlify builds and deploys every push to `main`. CI (`.github/workflows/ci.yml`) also runs the
+tests, publishes `dist/` to the `gh-pages` branch and builds the Android APK.
 
 ## Validation, report and demo video
 

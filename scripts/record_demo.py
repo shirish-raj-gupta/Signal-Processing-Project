@@ -425,7 +425,7 @@ STATUS = """<div class="eyebrow">Final build</div>
 <h1>Live, installable and validated</h1>
 <div class="rule"></div>
 <ul>
-<li>Live app: shirish-raj-gupta.github.io/Signal-Processing-Project</li>
+<li>Live app: signal-processing-project.netlify.app</li>
 <li>Android APK on the repository's android-latest release · iOS project included</li>
 <li>12 windows · 9 figures of merit · two-tone resolution analysis · offline PWA</li>
 <li>{passed} automated tests · every window cross-checked against SciPy</li>

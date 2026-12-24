@@ -37,7 +37,7 @@
 \setlist{itemsep=1pt,topsep=2pt}
 \renewcommand{\arraystretch}{1.15}
 \newcolumntype{Y}{>{\raggedright\arraybackslash}X}
-\newcommand{\liveurl}{https://shirish-raj-gupta.github.io/Signal-Processing-Project/}
+\newcommand{\liveurl}{https://signal-processing-project.netlify.app/}
 \newcommand{\repourl}{https://github.com/shirish-raj-gupta/Signal-Processing-Project}
 
 \begin{document}
@@ -234,8 +234,8 @@ are drawn dashed. Controls are labelled for screen readers and charts carry text
 
 \subsection{Cross-platform delivery and continuous integration}
 \begin{itemize}
-  \item \textbf{Web:} every push to the repository runs the tests, builds the app, and publishes it
-        to GitHub Pages at \url{\liveurl}.
+  \item \textbf{Web:} every push to the repository runs the tests in CI, and Netlify builds the app
+        and publishes it at \url{\liveurl}.
   \item \textbf{Installable and offline:} a web-app manifest and a service worker make it a
         Progressive Web App. Phones (Android and iOS) can add it to the home screen, and it then
         works without a network.

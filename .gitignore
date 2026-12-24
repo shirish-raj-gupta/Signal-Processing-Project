@@ -16,3 +16,6 @@ report/*.pdf
 *.webm
 
 __pycache__/
+
+# Local Netlify folder
+.netlify

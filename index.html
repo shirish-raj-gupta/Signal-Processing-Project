@@ -1,0 +1,342 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="description" content="Compare window functions on finite sinusoids and measure main-lobe width, side-lobe levels and two-tone resolution." />
+    <meta name="theme-color" content="#0f1b2d" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-title" content="Window Analyzer" />
+    <title>Window &amp; Leakage Analyzer · SP09</title>
+    <link rel="manifest" href="./manifest.webmanifest" />
+    <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png" />
+    <link
+      rel="icon"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%231d3557'/%3E%3Cpath d='M3 25h3c4 0 5-18 10-18s6 18 10 18h3' fill='none' stroke='%2386b6ef' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E"
+    />
+    <script type="module" crossorigin src="./assets/index-jIrBhQJS.js"></script>
+    <link rel="stylesheet" crossorigin href="./assets/index-CIc9tBix.css">
+  </head>
+  <body>
+    <header class="topbar">
+      <div class="brand">
+        <svg class="logo" viewBox="0 0 32 32" aria-hidden="true">
+          <rect width="32" height="32" rx="8" fill="#1d3557" />
+          <path d="M3 25h3c4 0 5-18 10-18s6 18 10 18h3" fill="none" stroke="#86b6ef" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" />
+        </svg>
+        <div>
+          <h1>Window &amp; Leakage Analyzer</h1>
+          <p class="tagline">SP09 · windowing effects and spectral leakage on finite sinusoids</p>
+        </div>
+      </div>
+      <nav class="tabs" role="tablist" aria-label="Views">
+        <button type="button" class="tab" role="tab" id="tab-leak" aria-controls="view-leak" aria-selected="true">Leakage Explorer</button>
+        <button type="button" class="tab" role="tab" id="tab-cmp" aria-controls="view-cmp" aria-selected="false" tabindex="-1">Window Comparison</button>
+        <button type="button" class="tab" role="tab" id="tab-res" aria-controls="view-res" aria-selected="false" tabindex="-1">Resolution</button>
+        <button type="button" class="tab" role="tab" id="tab-theory" aria-controls="view-theory" aria-selected="false" tabindex="-1">Theory</button>
+      </nav>
+      <div class="actions">
+        <span class="status" id="share-status" role="status"></span>
+        <button type="button" class="ghost" id="install" hidden>Install app</button>
+        <button type="button" class="ghost" id="share">Copy link</button>
+        <button type="button" class="ghost" id="theme" aria-pressed="false">Dark mode</button>
+      </div>
+    </header>
+
+    <main>
+      <section class="view" id="view-leak" role="tabpanel" aria-labelledby="tab-leak">
+        <form class="controls" id="leak-form" autocomplete="off">
+          <fieldset>
+            <legend>Signal</legend>
+            <label class="field">
+              <span>Record length N</span>
+              <select id="l-n">
+                <option>32</option>
+                <option selected>64</option>
+                <option>128</option>
+                <option>256</option>
+                <option>512</option>
+                <option>1024</option>
+              </select>
+            </label>
+            <label class="field">
+              <span>Sample rate f<sub>s</sub> (Hz)</span>
+              <input id="l-fs" type="number" min="1" step="any" value="1000" inputmode="decimal" />
+            </label>
+          </fieldset>
+
+          <fieldset>
+            <legend>Tone 1</legend>
+            <label class="field">
+              <span class="field-row">Frequency <output id="l-f1-out" for="l-f1"></output></span>
+              <input id="l-f1" type="range" min="1" max="31" step="0.01" value="10" />
+            </label>
+            <label class="field">
+              <span>Level (dB)</span>
+              <input id="l-a1" type="number" min="-120" max="20" step="1" value="0" />
+            </label>
+          </fieldset>
+
+          <fieldset>
+            <legend><label class="check"><input id="l-t2" type="checkbox" /> Tone 2</label></legend>
+            <div class="pair">
+              <label class="field">
+                <span>Frequency (bins)</span>
+                <input id="l-f2" type="number" min="0" step="0.25" value="16" disabled />
+              </label>
+              <label class="field">
+                <span>Level (dB)</span>
+                <input id="l-a2" type="number" min="-120" max="20" step="5" value="-60" disabled />
+              </label>
+            </div>
+          </fieldset>
+
+          <fieldset>
+            <legend><label class="check"><input id="l-noise" type="checkbox" /> Noise</label></legend>
+            <label class="field">
+              <span>White-noise level (dB rms)</span>
+              <input id="l-noise-db" type="number" min="-160" max="0" step="5" value="-60" disabled />
+            </label>
+          </fieldset>
+
+          <fieldset>
+            <legend>Analysis</legend>
+            <label class="field">
+              <span>Window</span>
+              <select id="l-win"></select>
+            </label>
+            <div id="l-params"></div>
+            <label class="field">
+              <span>Zero-padding</span>
+              <select id="l-pad">
+                <option value="1">None (×1)</option>
+                <option value="2">×2</option>
+                <option value="4">×4</option>
+                <option value="8" selected>×8</option>
+                <option value="16">×16</option>
+              </select>
+            </label>
+            <label class="check"><input id="l-ref" type="checkbox" checked /> Overlay rectangular window</label>
+          </fieldset>
+        </form>
+
+        <div class="stage">
+          <div class="tiles" id="l-tiles" aria-live="polite"></div>
+          <article class="card">
+            <header class="card-head">
+              <h2>Magnitude spectrum</h2>
+              <p>Line: DTFT of the windowed record (zero-padded) · dots: the N-point DFT bins · dB re 1</p>
+              <button type="button" class="mini" data-png="p-spec">PNG</button>
+            </header>
+            <div class="plot" id="p-spec" role="img" aria-label="Magnitude spectrum of the windowed record in dB against frequency in DFT bins"></div>
+          </article>
+          <article class="card">
+            <header class="card-head">
+              <h2>Time domain</h2>
+              <p>Record x[n], window envelope A·w[n] and windowed record x[n]·w[n]</p>
+              <button type="button" class="mini" data-png="p-time">PNG</button>
+            </header>
+            <div class="plot" id="p-time" role="img" aria-label="The record, the window envelope and the windowed record against sample index"></div>
+          </article>
+        </div>
+      </section>
+
+      <section class="view" id="view-cmp" role="tabpanel" aria-labelledby="tab-cmp" hidden>
+        <form class="controls" id="cmp-form" autocomplete="off">
+          <fieldset>
+            <legend>Windows</legend>
+            <div class="win-list" id="c-wins" data-list></div>
+            <div id="c-params"></div>
+          </fieldset>
+          <fieldset>
+            <legend>Settings</legend>
+            <label class="field">
+              <span>Window length N</span>
+              <select id="c-n">
+                <option>16</option>
+                <option>32</option>
+                <option selected>64</option>
+                <option>128</option>
+                <option>256</option>
+                <option>512</option>
+                <option>1024</option>
+              </select>
+            </label>
+            <label class="field">
+              <span>Frequency range</span>
+              <select id="c-range">
+                <option value="zoom" selected>Main lobe (±8 bins)</option>
+                <option value="full">Full (±N/2)</option>
+              </select>
+            </label>
+            <label class="check"><input id="c-sym" type="checkbox" /> Symmetric definition (filter design)</label>
+          </fieldset>
+        </form>
+
+        <div class="stage">
+          <div class="row">
+            <article class="card">
+              <header class="card-head">
+                <h2>Normalised magnitude response</h2>
+                <p>|W(ν)| / |W(0)| in dB against frequency in DFT bins</p>
+                <button type="button" class="mini" data-png="p-resp">PNG</button>
+              </header>
+              <div class="plot" id="p-resp" role="img" aria-label="Normalised magnitude responses of the selected windows"></div>
+            </article>
+            <article class="card">
+              <header class="card-head">
+                <h2>Window shapes</h2>
+                <p>w[n], n = 0 … N−1</p>
+                <button type="button" class="mini" data-png="p-shape">PNG</button>
+              </header>
+              <div class="plot" id="p-shape" role="img" aria-label="Sample values of the selected windows"></div>
+            </article>
+          </div>
+          <article class="card">
+            <header class="card-head">
+              <h2>Measured figures of merit</h2>
+              <p id="c-note"></p>
+              <button type="button" class="mini" data-csv="c-table">CSV</button>
+            </header>
+            <div class="table-wrap">
+              <table id="c-table"></table>
+            </div>
+          </article>
+          <article class="card">
+            <header class="card-head">
+              <h2>Trade-off</h2>
+              <label class="inline-select">
+                <span class="sr-only">Trade-off to plot</span>
+                <select id="c-trade">
+                  <option value="psl-bw3" selected>Side-lobe level vs main-lobe width</option>
+                  <option value="enbw-sl">Scalloping loss vs noise bandwidth</option>
+                </select>
+              </label>
+            </header>
+            <div id="c-scatter"></div>
+          </article>
+        </div>
+      </section>
+
+      <section class="view" id="view-res" role="tabpanel" aria-labelledby="tab-res" hidden>
+        <form class="controls" id="res-form" autocomplete="off">
+          <fieldset>
+            <legend>Windows</legend>
+            <div class="win-list" id="r-wins" data-list></div>
+            <div id="r-params"></div>
+          </fieldset>
+          <fieldset>
+            <legend>Two tones</legend>
+            <label class="field">
+              <span>Window length N</span>
+              <select id="r-n">
+                <option>32</option>
+                <option selected>64</option>
+                <option>128</option>
+                <option>256</option>
+                <option>512</option>
+                <option>1024</option>
+              </select>
+            </label>
+            <label class="field">
+              <span class="field-row">Weak tone below the strong one <output id="r-dl-out" for="r-dl"></output></span>
+              <input id="r-dl" type="range" min="0" max="120" step="1" value="60" />
+            </label>
+            <p class="hint-text">
+              A weaker tone counts as detectable once the strong tone's leakage has fallen 3 dB below it, and, for
+              near-equal tones, once they are at least one −6 dB bandwidth apart.
+            </p>
+          </fieldset>
+        </form>
+
+        <div class="stage">
+          <article class="card">
+            <header class="card-head">
+              <h2>Smallest detectable separation</h2>
+              <p>Against the level difference ΔL · log scale · gaps: masked at any separation</p>
+              <button type="button" class="mini" data-png="p-res">PNG</button>
+            </header>
+            <div class="plot" id="p-res" role="img" aria-label="Smallest detectable tone separation in bins against level difference in dB, per window"></div>
+          </article>
+          <article class="card">
+            <header class="card-head">
+              <h2>At the chosen level difference</h2>
+              <p id="r-note"></p>
+              <button type="button" class="mini" data-csv="r-table">CSV</button>
+            </header>
+            <div class="table-wrap">
+              <table id="r-table"></table>
+            </div>
+            <button type="button" class="primary" id="r-try">Try the best window in the Leakage Explorer</button>
+          </article>
+        </div>
+      </section>
+
+      <section class="view theory" id="view-theory" role="tabpanel" aria-labelledby="tab-theory" hidden>
+        <article class="card prose">
+          <h2>Why a window?</h2>
+          <p>
+            A DFT of N samples only ever sees a finite record, x[n]·w[n]. Multiplying by the window w[n] in time
+            convolves the spectrum with the window's transform W(e<sup>jω</sup>): every sinusoid is replaced by a copy of
+            the window's spectrum, a main lobe and its side lobes, centred on the tone's frequency.
+          </p>
+          <h2>Leakage and scalloping</h2>
+          <p>
+            When a tone completes a whole number of cycles in the record, the DFT samples fall exactly on the window's
+            nulls and the spectrum shows one clean line. Anywhere else the samples land on side lobes: energy appears in
+            every bin (<strong>leakage</strong>), and the strongest bin under-reads the amplitude
+            (<strong>scalloping</strong>), most of all half-way between two bins.
+          </p>
+          <h2>Main lobe against side lobes</h2>
+          <p>
+            A narrow main lobe separates close tones of similar level; low side lobes reveal weak tones next to strong ones.
+            Tapering the window to zero at its ends lowers the side lobes but widens the main lobe. That is the central
+            trade-off, and the Kaiser, Tukey, Gaussian and Dolph–Chebyshev windows tune it with one parameter.
+          </p>
+          <h2>Figures of merit</h2>
+          <dl>
+            <dt>Main-lobe width</dt>
+            <dd>Between the first nulls, or where |W| falls 3 dB or 6 dB below its peak, in DFT bins.</dd>
+            <dt>Peak side-lobe level</dt>
+            <dd>The highest side lobe relative to the main lobe, in dB.</dd>
+            <dt>Side-lobe roll-off</dt>
+            <dd>How fast the side lobes decay, in dB per octave: −6 for a jump at the window's ends, −12 for a kink, −18 for a continuous first derivative.</dd>
+            <dt>Coherent gain</dt>
+            <dd>Σw[n]/N: the amplitude a windowed on-bin tone is scaled by.</dd>
+            <dt>Equivalent noise bandwidth</dt>
+            <dd>N·Σw²[n]/(Σw[n])² bins: how much white noise each bin collects. The Leakage Explorer's noise floor follows it.</dd>
+            <dt>Scalloping loss</dt>
+            <dd>How far a tone half-way between bins under-reads, in dB.</dd>
+            <dt>Worst-case processing loss</dt>
+            <dd>Scalloping loss plus 10·log<sub>10</sub>(ENBW): the worst loss of signal-to-noise ratio for detecting a tone.</dd>
+          </dl>
+          <h2>Choosing a window</h2>
+          <ul>
+            <li><strong>Rectangular</strong>: tones of similar level, signals that fit the record exactly, or transients.</li>
+            <li><strong>Hann</strong>: a good general-purpose choice; its side lobes fall fast (−18 dB/octave).</li>
+            <li><strong>Hamming</strong>: low close-in side lobes, at the cost of slow decay further out.</li>
+            <li><strong>Blackman, Blackman–Harris, Nuttall, Dolph–Chebyshev</strong>: weak tones next to strong ones (large dynamic range).</li>
+            <li><strong>Flat-top</strong>: accurate amplitudes (almost no scalloping), for calibration.</li>
+            <li><strong>Kaiser</strong>: any point on the trade-off, set by β.</li>
+            <li><strong>Tukey</strong>: flat in the middle with tapered ends, so short events keep their amplitude.</li>
+            <li><strong>Gaussian</strong>: smooth in both time and frequency, as used in time-frequency analysis.</li>
+          </ul>
+          <h2>Two-tone detectability</h2>
+          <p>
+            The Resolution tab asks how far apart two tones must be before the weaker one shows. Two equal tones need about
+            one −6 dB bandwidth (Harris's criterion). A tone ΔL dB weaker also needs the strong tone's leakage, its
+            side-lobe envelope, to have fallen at least 3 dB below it. Windows whose side lobes never fall that far mask it
+            at any separation.
+          </p>
+          <h2>References</h2>
+          <p class="refs">
+            F. J. Harris, “On the use of windows for harmonic analysis with the discrete Fourier transform,” Proc. IEEE
+            66(1), 1978 · A. V. Oppenheim and R. W. Schafer, Discrete-Time Signal Processing, 3rd ed., 2010 · A. H. Nuttall,
+            “Some windows with very good sidelobe behavior,” IEEE Trans. ASSP 29(1), 1981 · J. F. Kaiser and R. W. Schafer,
+            “On the use of the I₀-sinh window for spectrum analysis,” IEEE Trans. ASSP 28(1), 1980.
+          </p>
+        </article>
+      </section>
+    </main>
+  </body>
+</html>

@@ -38,6 +38,30 @@ export function toDb(mag: number): number {
 }
 
 /**
+ * x plus white Gaussian noise of the given RMS level (dB re 1). Seeded (mulberry32 + Box–Muller),
+ * so redrawing the same settings does not flicker.
+ */
+export function addNoise(x: Float64Array, rmsDb: number, seed = 1): Float64Array {
+  const sigma = 10 ** (rmsDb / 20);
+  let state = seed >>> 0;
+  const rand = () => {
+    state = (state + 0x6d2b79f5) >>> 0;
+    let t = Math.imul(state ^ (state >>> 15), 1 | state);
+    t ^= t + Math.imul(t ^ (t >>> 7), 61 | t);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+  return Float64Array.from(x, (v) => {
+    const u = rand() || Number.MIN_VALUE;
+    return v + sigma * Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * rand());
+  });
+}
+
+/** Expected RMS level of white noise in this amplitude spectrum, 10·log10(4σ²·ENBW/N), in dB. */
+export function noiseFloorDb(rmsDb: number, enbw: number, n: number): number {
+  return rmsDb + 10 * Math.log10((4 * enbw) / n);
+}
+
+/**
  * Amplitude spectrum of x·w. The record is zero-padded so the DTFT is sampled `pad` times
  * per DFT bin; every pad-th point is an actual N-point DFT bin.
  */

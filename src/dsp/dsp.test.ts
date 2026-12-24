@@ -2,8 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { fft, nextPow2 } from './fft.ts';
 import { besselI0, COSINE_SUM, makeWindow, WINDOWS } from './windows.ts';
 import type { WindowId } from './windows.ts';
-import { synthTones, windowedSpectrum } from './signal.ts';
-import { windowMetrics } from './metrics.ts';
+import { addNoise, noiseFloorDb, synthTones, windowedSpectrum } from './signal.ts';
+import { detectability, sideLobeRollOff, windowMetrics } from './metrics.ts';
 
 const near = (actual: number, expected: number, tol: number) =>
   expect(Math.abs(actual - expected), `${actual} vs ${expected} (tol ${tol})`).toBeLessThanOrEqual(tol);
@@ -106,7 +106,7 @@ describe('window metrics (periodic, N = 256)', () => {
   const m = (id: WindowId) => windowMetrics(makeWindow(id, N));
 
   it('coherent gain and ENBW equal their closed forms', () => {
-    for (const id of ['rect', 'hann', 'hamming', 'blackman', 'blackmanHarris', 'flattop'] as const) {
+    for (const id of ['rect', 'hann', 'hamming', 'blackman', 'blackmanHarris', 'flattop', 'nuttall'] as const) {
       const a = COSINE_SUM[id];
       const r = m(id);
       near(r.coherentGain, a[0], 1e-12);
@@ -174,5 +174,93 @@ describe('signal spectrum', () => {
     const s8 = windowedSpectrum(x, rect, 8);
     expect(s8.pad).toBe(8);
     for (let k = 0; k <= N / 2; k++) near(s8.db[8 * k], s1.db[k], 1e-9);
+  });
+});
+
+describe('additional windows (N = 256)', () => {
+  const N = 256;
+  const m = (id: WindowId, opts = {}) => windowMetrics(makeWindow(id, N, opts));
+
+  it('Tukey spans rectangular (α = 0) to Hann (α = 1)', () => {
+    expect(Array.from(makeWindow('tukey', 32, { alpha: 0 }))).toEqual(new Array(32).fill(1));
+    const tukey = makeWindow('tukey', 32, { alpha: 1 });
+    const hann = makeWindow('hann', 32);
+    for (let i = 0; i < 32; i++) near(tukey[i], hann[i], 1e-12);
+  });
+
+  it('Dolph–Chebyshev (symmetric) side lobes sit exactly at the requested level', () => {
+    // The periodic form drops one large end sample, so it is not exactly equiripple
+    // (N = 256, 60 dB reads −56.3 dB); SciPy's chebwin(sym=False) agrees, see validate_scipy.py.
+    for (const attenuation of [60, 100]) {
+      near(m('chebyshev', { attenuation, periodic: false }).psl, -attenuation, 0.05);
+    }
+  });
+
+  it('Bartlett and Nuttall match their published side-lobe levels and nulls', () => {
+    near(m('bartlett').psl, -26.5, 0.1);
+    near(m('bartlett').nullToNull, 4, 1e-6);
+    near(m('nuttall').psl, -93.3, 0.2);
+    near(m('nuttall').nullToNull, 8, 1e-6);
+  });
+
+  it('a narrower Gaussian trades main-lobe width for lower side lobes', () => {
+    const narrow = m('gaussian', { sigma: 0.3 });
+    const wide = m('gaussian', { sigma: 0.5 });
+    expect(narrow.psl).toBeLessThan(wide.psl);
+    expect(narrow.bw3).toBeGreaterThan(wide.bw3);
+  });
+});
+
+describe('side-lobe roll-off (N = 1024)', () => {
+  const rate = (id: WindowId, opts = {}) => sideLobeRollOff(makeWindow(id, 1024, opts));
+
+  it('matches the classic asymptotic rates', () => {
+    near(rate('rect'), -6, 0.5);
+    near(rate('bartlett'), -12, 1);
+    near(rate('hann'), -18, 1);
+    near(rate('chebyshev', { periodic: false }), 0, 0.5); // equiripple: no roll-off
+  });
+});
+
+describe('two-tone detectability (N = 256)', () => {
+  const N = 256;
+
+  it('equal tones need one −6 dB bandwidth (Harris criterion)', () => {
+    for (const id of ['rect', 'hann', 'blackmanHarris'] as const) {
+      const w = makeWindow(id, N);
+      near(detectability(w)(0), windowMetrics(w).bw6, 1e-9);
+    }
+  });
+
+  it('a −60 dB tone is masked by rectangular leakage but found next to Blackman–Harris', () => {
+    expect(detectability(makeWindow('rect', N))(60)).toBe(Infinity);
+    const bh = detectability(makeWindow('blackmanHarris', N))(60);
+    expect(bh).toBeGreaterThan(2.66);
+    expect(bh).toBeLessThan(4);
+  });
+
+  it('a weaker tone never needs less separation', () => {
+    const separation = detectability(makeWindow('hann', N));
+    for (let level = 0; level < 100; level += 5) {
+      expect(separation(level + 5)).toBeGreaterThanOrEqual(separation(level));
+    }
+  });
+});
+
+describe('noise', () => {
+  it('is reproducible and has the requested RMS level', () => {
+    const a = addNoise(new Float64Array(8192), -20, 7);
+    const b = addNoise(new Float64Array(8192), -20, 7);
+    expect(Array.from(a)).toEqual(Array.from(b));
+    const rms = Math.sqrt(a.reduce((s, v) => s + v * v, 0) / a.length);
+    near(20 * Math.log10(rms), -20, 0.2);
+  });
+
+  it('sits at the ENBW-scaled noise floor in the spectrum', () => {
+    const n = 4096;
+    const s = windowedSpectrum(addNoise(new Float64Array(n), -40, 3), makeWindow('hann', n), 1);
+    const bins = s.db.slice(10, -10);
+    const meanPower = bins.reduce((acc, d) => acc + 10 ** (d / 10), 0) / bins.length;
+    near(10 * Math.log10(meanPower), noiseFloorDb(-40, 1.5, n), 0.3);
   });
 });

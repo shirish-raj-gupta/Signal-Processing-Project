@@ -1,7 +1,7 @@
 import 'uplot/dist/uPlot.min.css';
 import './style.css';
 import type uPlot from 'uplot';
-import { DEFAULT_KAISER_BETA, makeWindow, WINDOWS } from './dsp/windows.ts';
+import { DEFAULT_PARAMS, makeWindow, WINDOWS } from './dsp/windows.ts';
 import type { WindowId } from './dsp/windows.ts';
 import { synthTones, toDb, windowedSpectrum } from './dsp/signal.ts';
 import type { Tone } from './dsp/signal.ts';
@@ -143,7 +143,7 @@ function renderLeak() {
   const a2 = readNumber(L.a2, -60, -120, 20);
   const win = L.win.value as WindowId;
   L.betaRow.hidden = win !== 'kaiser';
-  const beta = readNumber(L.beta, DEFAULT_KAISER_BETA, 0, 30);
+  const beta = readNumber(L.beta, DEFAULT_PARAMS.beta, 0, 30);
   const pad = Number(L.pad.value);
   L.f1Out.value = `${fmt(f1)} bins · ${fmt((f1 * fs) / n, 1)} Hz`;
   L.betaOut.value = fmt(beta, 1);
@@ -306,7 +306,7 @@ function renderCompare() {
   const ids = Array.from(C.wins.querySelectorAll<HTMLInputElement>('input:checked'), (el) => el.value as WindowId);
   const n = Number(C.n.value);
   const periodic = !C.sym.checked;
-  const beta = readNumber(C.beta, DEFAULT_KAISER_BETA, 0, 30);
+  const beta = readNumber(C.beta, DEFAULT_PARAMS.beta, 0, 30);
   const zoom = C.range.value === 'zoom';
   C.betaOut.value = fmt(beta, 1);
   C.betaRow.classList.toggle('is-off', !ids.includes('kaiser'));

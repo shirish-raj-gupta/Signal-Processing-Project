@@ -75,15 +75,7 @@ export function windowMetrics(w: Float64Array): WindowMetrics {
   const w0 = dtftMag(w, 0);
   const rel = (nu: number) => dtftMag(w, nu) / w0;
 
-  // First null: first grid local minimum below −20 dB.
-  let k0 = -1;
-  for (let k = 1; k < mag.length - 1; k++) {
-    if (mag[k] < NULL_THRESHOLD && mag[k] <= mag[k - 1] && mag[k] <= mag[k + 1]) {
-      k0 = k;
-      break;
-    }
-  }
-  if (k0 < 0) throw new Error(`No main-lobe null below −20 dB within N/2 bins (N = ${n})`);
+  const k0 = firstNullIndex(mag, n);
   const nullAt = golden(rel, bins[k0] - step, bins[k0] + step, false);
 
   // −3 dB / −6 dB points: |W| falls monotonically from DC to the first null.
@@ -118,6 +110,73 @@ export function windowMetrics(w: Float64Array): WindowMetrics {
     enbw,
     scallopLoss,
     wcpl: scallopLoss + 10 * Math.log10(enbw),
+  };
+}
+
+/** Grid index of the first local minimum below −20 dB: the first main-lobe null. */
+function firstNullIndex(mag: Float64Array, n: number): number {
+  for (let k = 1; k < mag.length - 1; k++) {
+    if (mag[k] < NULL_THRESHOLD && mag[k] <= mag[k - 1] && mag[k] <= mag[k + 1]) return k;
+  }
+  throw new Error(`No main-lobe null below −20 dB within N/2 bins (N = ${n})`);
+}
+
+/**
+ * Side-lobe roll-off in dB per octave: the least-squares slope of the side-lobe peak levels
+ * against log2(frequency), between twice the first null and N/8 bins. Pass a long window
+ * (e.g. N = 1024) so the band spans several octaves. NaN if fewer than 4 peaks fall in it.
+ */
+export function sideLobeRollOff(w: Float64Array): number {
+  const n = w.length;
+  const { bins, mag } = windowResponse(w, 8);
+  const k0 = firstNullIndex(mag, n);
+  const lo = 2 * bins[k0];
+  const hi = n / 8;
+  const xs: number[] = [];
+  const ys: number[] = [];
+  for (let k = k0 + 1; k < mag.length - 1; k++) {
+    if (bins[k] >= lo && bins[k] <= hi && mag[k] >= mag[k - 1] && mag[k] > mag[k + 1]) {
+      xs.push(Math.log2(bins[k]));
+      ys.push(20 * Math.log10(mag[k]));
+    }
+  }
+  if (xs.length < 4) return NaN;
+  const mx = xs.reduce((s, v) => s + v, 0) / xs.length;
+  const my = ys.reduce((s, v) => s + v, 0) / ys.length;
+  let sxy = 0;
+  let sxx = 0;
+  xs.forEach((x, i) => {
+    sxy += (x - mx) * (ys[i] - my);
+    sxx += (x - mx) ** 2;
+  });
+  return sxy / sxx;
+}
+
+/**
+ * Two-tone detectability. The returned function gives the smallest separation (bins) at which a
+ * tone `levelDb` dB weaker than a strong neighbour is still detectable: at least the −6 dB width
+ * (Harris's criterion for two equal tones), and far enough that the strong tone's leakage
+ * envelope — the largest |W| at or beyond that separation — has fallen `marginDb` below the weak
+ * tone. Infinity when the leakage never falls that far within N/2 bins.
+ */
+export function detectability(w: Float64Array, marginDb = 3): (levelDb: number) => number {
+  const { bins, mag } = windowResponse(w, 32);
+  const envelope = Float64Array.from(mag);
+  for (let k = envelope.length - 2; k >= 0; k--) envelope[k] = Math.max(envelope[k], envelope[k + 1]);
+  const { bw6 } = windowMetrics(w);
+  const last = w.length / 2 - 1;
+  return (levelDb) => {
+    const limit = 10 ** (-(levelDb + marginDb) / 20);
+    let lo = 0;
+    let hi = envelope.length - 1;
+    while (lo < hi) {
+      const mid = (lo + hi) >> 1;
+      if (envelope[mid] <= limit) hi = mid;
+      else lo = mid + 1;
+    }
+    // Beyond N/2 − 1 only half a side lobe is left, ending on the kernel's null at N/2:
+    // falling below the limit there is an edge effect, not real separation.
+    return envelope[lo] > limit || bins[lo] > last ? Infinity : Math.max(bw6, bins[lo]);
   };
 }
 

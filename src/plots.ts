@@ -13,6 +13,13 @@ export const WINDOW_COLOR: Readonly<Record<WindowId, string>> = {
   blackmanHarris: '#e87ba4',
   flattop: '#008300',
   kaiser: '#6250d6',
+  bartlett: '#e34948',
+  // Past the eight palette slots: a related window's hue (Tukey→Hann, Nuttall→Blackman–Harris,
+  // Chebyshev→Kaiser), told apart by a dashed line (composite encoding, never a ninth hue).
+  tukey: '#eb6834',
+  gaussian: '#1baf7a',
+  nuttall: '#e87ba4',
+  chebyshev: '#6250d6',
 };
 
 export const INK = {

@@ -78,3 +78,24 @@ Running log of design decisions, problems met and how they were fixed. Source fo
   **Fix:** the script now writes a constant 30 frame/s stream itself (for every 1/30 s tick it sends
   the latest captured frame to ffmpeg), and the captions use the same clock. The video length now
   matches the capture exactly.
+
+## 2026-12-24 — Final phase: more windows, roll-off, detectability, noise
+
+- **Added windows:** Bartlett, Tukey (α), Gaussian (σ), Nuttall and Dolph–Chebyshev (side-lobe
+  level in dB). All 12 windows match SciPy to within the reference grid (largest difference
+  1.2e-4 bins for nulls, 1.6e-3 dB for side lobes, ~1e-14 for closed-form quantities).
+- **Finding: the periodic Dolph–Chebyshev window is not equiripple.** The periodic form is the
+  symmetric (N+1)-point window with its last sample dropped. For Chebyshev windows that sample
+  is large, so dropping it raises the side lobes: N = 256 at 60 dB reads −56.3 dB, and at 100 dB
+  reads −95.6 dB. SciPy's `chebwin(sym=False)` gives the same values. The symmetric form sits
+  exactly at the requested level, and the unit test checks that form.
+- **Problem: SciPy's `nuttall` is a different window.** The cross-check failed only for Nuttall
+  (side lobes −97.7 dB vs our −93.3 dB). SciPy's `nuttall` is Nuttall's minimum 4-term
+  Blackman–Nuttall window (a near-twin of Blackman–Harris, −6 dB/octave). The app uses his
+  continuous-first-derivative window (−93.3 dB, −18 dB/octave), which adds a distinct trade-off.
+  **Fix:** the cross-check builds that window from its coefficients with SciPy's
+  `general_cosine`, and a unit test pins its published −93.3 dB side-lobe level.
+- **Problem: an edge effect in the detectability measure.** A −60 dB tone next to a rectangular
+  window came out "detectable at 128 bins" (N = 256). At exactly N/2 the leakage envelope covers
+  only half a side lobe, ending on the kernel's null. **Fix:** separations within the last bin
+  before N/2 count as masked.

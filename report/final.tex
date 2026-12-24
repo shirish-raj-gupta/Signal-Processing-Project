@@ -1,0 +1,452 @@
+% SP09 final report. Build from this folder:
+%   pdflatex --disable-installer -interaction=nonstopmode final.tex   (run twice)
+% Tables in tables/ and the trade-off and resolution figures come from scripts/validate_scipy.py;
+% app screenshots from scripts/screenshots.py.
+\documentclass[11pt,a4paper]{article}
+
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage[margin=2.2cm]{geometry}
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+\usepackage{xcolor}
+\usepackage{array,tabularx}
+\usepackage[shortlabels]{enumitem}
+\usepackage{titlesec}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,calc,positioning}
+\usepackage[hidelinks]{hyperref}
+
+% A captioned table that stays where it is written (the caption package is not installed).
+\makeatletter
+\newenvironment{fixedtable}{\par\noindent\begin{minipage}{\linewidth}\centering\def\@captype{table}}%
+  {\end{minipage}\par\medskip}
+\makeatother
+
+\IfFileExists{author.tex}{\input{author}}{%
+  \newcommand{\StudentName}{Student name}%
+  \newcommand{\RollNo}{Roll number}%
+  \newcommand{\Institute}{Institute}}
+
+\hypersetup{pdftitle={SP09 Windowing Effects and Spectral Leakage Analyzer: Final Report}, pdfauthor={\StudentName}}
+\graphicspath{{figures/}}
+\setlength{\parskip}{4pt}
+\setlength{\parindent}{0pt}
+\titlespacing*{\section}{0pt}{12pt}{4pt}
+\titlespacing*{\subsection}{0pt}{8pt}{2pt}
+\setlist{itemsep=1pt,topsep=2pt}
+\renewcommand{\arraystretch}{1.15}
+\newcolumntype{Y}{>{\raggedright\arraybackslash}X}
+\newcommand{\liveurl}{https://shirish-raj-gupta.github.io/Signal-Processing-Project/}
+\newcommand{\repourl}{https://github.com/shirish-raj-gupta/Signal-Processing-Project}
+
+\begin{document}
+
+\begin{center}
+  {\small\textsc{EE4999 Signal Processing Project \textperiodcentered{} Final Report}}\\[8pt]
+  {\LARGE\bfseries SP09: Windowing Effects and Spectral Leakage Analyzer}\\[6pt]
+  {\large A web, Android and iOS app that compares common windows on finite sinusoids\\
+  and quantifies main-lobe width and side-lobe levels}\\[10pt]
+  \StudentName{} (\RollNo) \quad\textbar\quad Individual project\\[2pt]
+  \Institute{} \quad\textbar\quad December 2026
+\end{center}
+\vspace{2pt}
+\noindent\rule{\linewidth}{0.4pt}
+
+\textbf{Summary.} The analyzer is complete and deployed. It runs in any browser (link below),
+installs as an offline app on phones, and is packaged for Android (an APK built
+on every change) and iOS (a native project). It covers twelve windows, measures nine figures of
+merit for each (including main-lobe width, peak side-lobe level and side-lobe roll-off), and
+answers a practical question: how far apart must two tones be before the weaker one shows?
+All signal processing is our own code. It is checked by 37 automated tests and agrees with an
+independent SciPy computation for every window. The validation also exposed inaccurate
+entries in the classic window table of Harris~\cite{harris}.
+
+{\small Live app: \url{\liveurl} \quad Source code: \url{\repourl}\par}
+
+% ------------------------------------------------------------------ 1
+\section{Problem Statement and Objectives}
+
+Any measured signal is a finite record. Taking the DFT of $N$ samples multiplies the signal by a
+window $w[n]$, so its spectrum is convolved with the window's transform~\cite{oppenheim}. For a
+sinusoid this causes \emph{spectral leakage} (energy spreads into every bin and can bury weak
+components), \emph{limited resolution} (the main-lobe width sets how close two tones can be), and
+\emph{scalloping} (a tone between bins is under-read). Choosing a window trades main-lobe width
+against side-lobe level. The project set out to make that trade-off visible and measurable.
+Table~\ref{tab:objectives} shows where each objective is met.
+
+\begin{fixedtable}
+  \small
+  \caption{Objectives and where they are met.}
+  \label{tab:objectives}
+  \begin{tabularx}{\linewidth}{lYY}
+    \hline
+    & Objective & Delivered \\
+    \hline
+    O1 & Finite records of sinusoids with user-chosen length, rate, frequency and level & Two tones, $N=32$--$1024$, any $f_s$, on- or off-grid; optional white noise \\
+    O2 & The common windows, extensible & Twelve windows, four with an adjustable shape parameter \\
+    O3 & Visualise leakage & Leakage Explorer: DTFT with the DFT bins overlaid, time domain, rectangular reference \\
+    O4 & Quantify each window & Nine figures of merit, including side-lobe roll-off; two-tone detectability \\
+    O5 & Validate every number & 37 tests, SciPy cross-check for all windows, literature comparison \\
+    O6 & Web, Android and iOS from one code base & Live web app (installable, offline), Android APK, iOS project \\
+    \hline
+  \end{tabularx}
+\end{fixedtable}
+
+% ------------------------------------------------------------------ 2
+\section{Background: Windows and Figures of Merit}
+
+For $x_w[n]=x[n]\,w[n]$ and a tone $x[n]=A\cos(\omega_0 n+\phi)$,
+\[
+  X_w(e^{j\omega}) = \tfrac{A}{2}\left[e^{j\phi}W(e^{j(\omega-\omega_0)}) + e^{-j\phi}W(e^{j(\omega+\omega_0)})\right],
+\]
+and the DFT samples this at $\omega_k=2\pi k/N$. Frequencies are in DFT bins, $\nu=\omega N/2\pi$.
+All windows use the periodic (``DFT-even'') definition~\cite{harris}; the symmetric
+definition of FIR design is available as an option. With $x=n/N$:
+\begin{itemize}
+  \item \textbf{Cosine-sum:} $w=\sum_k(-1)^k a_k\cos(2\pi k x)$ for the rectangular, Hann,
+        Hamming, Blackman, Blackman--Harris, flat-top and Nuttall windows (Table~\ref{tab:coeffs}).
+  \item \textbf{Bartlett:} $w=1-|2x-1|$. \quad \textbf{Tukey}($\alpha$): a cosine taper over the
+        fraction $\alpha$ of the record ($\alpha=0$ is rectangular, $\alpha=1$ is Hann).
+  \item \textbf{Gaussian}($\sigma$): $w=\exp\!\big(-\tfrac12((2x-1)/\sigma)^2\big)$, $\sigma$ as a
+        fraction of the half-length. \quad \textbf{Kaiser}($\beta$)~\cite{kaiser}:
+        $w=I_0\!\big(\beta\sqrt{1-(2x-1)^2}\big)/I_0(\beta)$.
+  \item \textbf{Dolph--Chebyshev} (side lobes $A$ dB down): the inverse DFT of the Chebyshev
+        polynomial $T_{N-1}$ sampled around the unit circle, built as in SciPy's \texttt{chebwin}.
+\end{itemize}
+
+\begin{fixedtable}
+  \small
+  \caption{Cosine-sum coefficients $a_0,\dots,a_K$. Nuttall is his window with a continuous first
+  derivative~\cite{nuttall}.}
+  \label{tab:coeffs}
+  \begin{tabular}{ll}
+    \hline
+    Rectangular & $1$ \\
+    Hann & $0.5,\ 0.5$ \\
+    Hamming & $0.54,\ 0.46$ \\
+    Blackman & $0.42,\ 0.5,\ 0.08$ \\
+    Blackman--Harris (4-term) & $0.35875,\ 0.48829,\ 0.14128,\ 0.01168$ \\
+    Flat-top (5-term) & $0.21557895,\ 0.41663158,\ 0.277263158,\ 0.083578947,\ 0.006947368$ \\
+    Nuttall (4-term) & $0.355768,\ 0.487396,\ 0.144232,\ 0.012604$ \\
+    \hline
+  \end{tabular}
+\end{fixedtable}
+
+\begin{fixedtable}
+  \small
+  \caption{Figures of merit. $|W(\nu)|$ is the window's DTFT magnitude and $\nu_0$ its first null.}
+  \label{tab:defs}
+  \begin{tabularx}{\linewidth}{lY}
+    \hline
+    Main-lobe width, null-to-null & $2\nu_0$ (bins) \\
+    $-3$\,dB / $-6$\,dB width & $2\nu$ where $|W(\nu)|/|W(0)|$ falls to $10^{-3/20}$ / $10^{-6/20}$ \\
+    Peak side-lobe level (PSL) & $\max_{\nu>\nu_0} 20\log_{10}|W(\nu)|/|W(0)|$ \\
+    Side-lobe roll-off & least-squares slope of the side-lobe peaks against $\log_2\nu$ (dB/octave), fitted from $2\nu_0$ to $N/8$ at $N=1024$ \\
+    Coherent gain (CG) & $\frac{1}{N}\sum_n w[n]$ \\
+    Equivalent noise bandwidth (ENBW) & $N\sum_n w^2[n]\,/\,\big(\sum_n w[n]\big)^2$ (bins) \\
+    Scalloping loss (SL) & $-20\log_{10}|W(\tfrac12)|/|W(0)|$ \\
+    Worst-case processing loss (WCPL) & $\mathrm{SL}+10\log_{10}\mathrm{ENBW}$ \\
+    Two-tone detectability & smallest separation at which a tone $\Delta L$ dB weaker is still visible (Section~3.2) \\
+    \hline
+  \end{tabularx}
+\end{fixedtable}
+
+% ------------------------------------------------------------------ 3
+\section{Design and Implementation}
+
+\subsection{Architecture}
+The app is written in TypeScript and runs entirely on the user's device (Figure~\ref{fig:arch}):
+no server, which is also what makes the offline and native versions straightforward.
+
+\begin{figure}[htbp]
+  \centering
+  \begin{tikzpicture}[
+      node distance=4.5mm and 4.5mm,
+      box/.style={draw=black!45, rounded corners=2pt, fill=black!3, align=center,
+                  font=\scriptsize, text width=19mm, minimum height=10mm, inner sep=2pt},
+      dsp/.style={box, fill=blue!6, draw=blue!45!black},
+      arr/.style={-{Stealth[length=1.8mm]}, semithick, draw=black!70}]
+    \node[box, minimum height=26mm] (ui) {User controls\\[2pt] tones, noise,\\window and\\its parameter};
+    \node[dsp, right=6mm of ui, yshift=9mm] (gen) {Tone synthesis\\(+ seeded noise)};
+    \node[dsp, right=of gen] (mul) {Window and\\zero-pad: $x[n]w[n]$, $\times P$};
+    \node[dsp, right=of mul] (fft) {Radix-2 FFT\\(own code)};
+    \node[dsp, right=of fft] (db) {Amplitude in dB,\\noise floor};
+    \node[box, right=of db] (plots) {Spectrum and\\time plots};
+    \node[dsp, right=6mm of ui, yshift=-9mm] (win) {Window\\generator (12)};
+    \node[dsp, right=of win] (grid) {FFT grid:\\bracket features};
+    \node[dsp, right=of grid] (refine) {Exact DTFT;\\roll-off fit;\\leakage envelope};
+    \node[dsp, right=of refine] (fom) {Figures of merit,\\detectability};
+    \node[box, right=of fom] (tab) {Tables, trade-off\\and resolution charts};
+    \draw[arr] (ui.east |- gen) -- (gen);
+    \draw[arr] (ui.east |- win) -- (win);
+    \draw[arr] (gen) -- (mul);
+    \draw[arr] (mul) -- (fft);
+    \draw[arr] (fft) -- (db);
+    \draw[arr] (db) -- (plots);
+    \draw[arr] (win) -- (grid);
+    \draw[arr] (grid) -- (refine);
+    \draw[arr] (refine) -- (fom);
+    \draw[arr] (fom) -- (tab);
+    \coordinate (gap) at ($(gen.south)!0.5!(win.north)$);
+    \draw[arr] (win.north) |- (gap -| mul.south) -- (mul.south);
+  \end{tikzpicture}
+  \caption{Processing architecture. Shaded blocks are the signal-processing modules written for this
+  project (\texttt{src/dsp}); the rest is user interface.}
+  \label{fig:arch}
+\end{figure}
+
+\subsection{Algorithms}
+\begin{itemize}
+  \item \textbf{FFT and spectrum.} Iterative radix-2 FFT with a directly computed twiddle table.
+        The record is zero-padded by $P\le16$; every $P$-th point is an $N$-point DFT bin, drawn as a
+        dot. Scaling by $2/\sum w$ makes an on-bin tone of amplitude $A$ read $20\log_{10}A$.
+  \item \textbf{Figures of merit.} A 16$\times$ oversampled FFT brackets each feature, then the
+        exact DTFT $W(\nu)=\sum_n w[n]e^{-j2\pi\nu n/N}$ refines it (golden-section search for nulls
+        and side-lobe peaks, bisection for the $-3$/$-6$\,dB points), so results do not depend on the
+        grid. A null must lie below $-20$\,dB, so flat-top pass-band ripple cannot pass for one.
+  \item \textbf{Roll-off.} The slope of the side-lobe peaks against $\log_2\nu$, fitted at
+        $N=1024$ so the band spans several octaves.
+  \item \textbf{Two-tone detectability.} For a level difference $\Delta L$, the smallest separation
+        that is at least the $-6$\,dB width (Harris's criterion for equal tones) and at which the
+        strong tone's leakage envelope (the largest $|W|$ at that separation or beyond) has fallen
+        3\,dB below the weak tone. If the envelope never falls that far, the weak tone is masked at
+        any separation.
+  \item \textbf{Noise.} Seeded white Gaussian noise, so the display does not flicker while
+        sliders move. Its expected level in the spectrum is $10\log_{10}(4\sigma^2\,\mathrm{ENBW}/N)$,
+        drawn as a reference line: a direct picture of what ENBW means.
+\end{itemize}
+
+\subsection{Application}
+Four views share the engine:
+\begin{itemize}
+  \item the \textbf{Leakage Explorer} (one or two tones, noise, any window, zero-padding);
+  \item \textbf{Window Comparison} (overlaid responses, window shapes, the nine figures of merit with
+        the best value per column highlighted, and trade-off charts);
+  \item \textbf{Resolution} (detectable separation against $\Delta L$, with a button that opens the
+        best window in the explorer with the weak tone set up);
+  \item \textbf{Theory} (the concepts and formulas in brief).
+\end{itemize}
+Tables export as CSV and charts as PNG. Every setting is kept in the page address, so a copied
+link reopens the same view. A dark mode uses its own palette steps, and window colours follow the
+window, never its rank. The four windows beyond the eight-colour palette reuse a related hue and
+are drawn dashed. Controls are labelled for screen readers and charts carry text descriptions.
+
+\subsection{Cross-platform delivery and continuous integration}
+\begin{itemize}
+  \item \textbf{Web:} every push to the repository runs the tests, builds the app, and publishes it
+        to GitHub Pages at \url{\liveurl}.
+  \item \textbf{Installable and offline:} a web-app manifest and a service worker make it a
+        Progressive Web App. Phones (Android and iOS) can add it to the home screen, and it then
+        works without a network.
+  \item \textbf{Android:} Capacitor wraps the same build in a native app. The same pipeline builds
+        the APK and attaches it to the repository's \texttt{android-latest} release.
+  \item \textbf{iOS:} the Capacitor iOS project is in the repository. Building it needs macOS and
+        Xcode, so iPhone users install the web app from Safari instead.
+\end{itemize}
+
+% ------------------------------------------------------------------ 4
+\section{Results}
+
+\subsection{Leakage, scalloping, masking and noise}
+\begin{itemize}
+  \item \textbf{On-bin tone} (Figure~\ref{fig:spectra}a, rectangular window, $N=64$): the DFT
+        samples sit on the kernel's nulls, so there is no visible leakage.
+  \item \textbf{Half a bin off the grid} (b): every bin leaks, and the strongest bin reads
+        $-3.79$\,dB. That is the 3.92\,dB scalloping loss, slightly offset by the negative-frequency
+        image.
+  \item \textbf{Masking} (c): a tone 60\,dB weaker and 5.5 bins away is buried under rectangular
+        leakage (about $-25$\,dB) but stands clear with Blackman--Harris.
+  \item \textbf{Noise} (Figure~\ref{fig:noise}): with $-80$\,dB rms noise and a Hann window
+        ($N=64$), the noise settles around the predicted level of $-90.3$\,dB, which is ENBW = 1.5 bins
+        at work.
+\end{itemize}
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.93\linewidth]{spec_onbin.png}\\[-1pt]
+  {\small (a) Rectangular window, tone on bin 10.00: the DFT samples fall on the nulls.}\\[6pt]
+  \includegraphics[width=0.93\linewidth]{spec_halfbin.png}\\[-1pt]
+  {\small (b) The same tone at 10.50 bins: every bin leaks; the strongest bin under-reads by 3.8\,dB.}\\[6pt]
+  \includegraphics[width=0.93\linewidth]{spec_twotone.png}\\[-1pt]
+  {\small (c) A $-60$\,dB tone at 16 bins: masked by rectangular leakage (light blue), clear with Blackman--Harris.}
+  \caption{Leakage Explorer ($N=64$, zero-padding $\times8$). Lines: zero-padded DTFT; dots: DFT bins.}
+  \label{fig:spectra}
+\end{figure}
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.93\linewidth]{spec_noise.png}
+  \caption{A tone at 10.5 bins in $-80$\,dB rms white noise, Hann window, $N=64$. The dashed line is the
+  predicted noise level $10\log_{10}(4\sigma^2\,\mathrm{ENBW}/N)=-90.3$\,dB.}
+  \label{fig:noise}
+\end{figure}
+
+\subsection{Comparing the windows}
+Table~\ref{tab:metrics} lists the figures of merit for all twelve windows at $N=256$, and
+Figure~\ref{fig:compare} shows the comparison view.
+\begin{itemize}
+  \item \textbf{Main lobe versus side lobes} (Figure~\ref{fig:tradeoff}): the rectangular window
+        is the narrowest (0.88 bins at $-3$\,dB) but has the highest side lobes ($-13.3$\,dB).
+        Blackman--Harris, Nuttall and Dolph--Chebyshev reach about $-92$ to $-96$\,dB at roughly
+        twice the width. Kaiser's $\beta$ traces the trade-off continuously. Hamming and the
+        Gaussian sit below that curve because their shapes cancel the nearest side lobes.
+  \item \textbf{Roll-off} follows the smoothness of the window's ends:
+        \begin{itemize}
+          \item about $-6$\,dB/octave for a jump at the ends (rectangular, Hamming, Kaiser);
+          \item $-12$ for a kink (Bartlett);
+          \item about $-18$ for a continuous first derivative (Hann, Blackman, Tukey, Nuttall);
+          \item about 0 for the equiripple Dolph--Chebyshev window.
+        \end{itemize}
+  \item \textbf{Amplitude accuracy:} flat-top has almost no scalloping loss (0.01\,dB), at the cost
+        of a 3.7-bin main lobe.
+\end{itemize}
+
+\begin{table}[htbp]
+  \centering\scriptsize
+  \caption{Figures of merit measured by the app (periodic windows, $N=256$; roll-off at $N=1024$).
+  CG: coherent gain; SL: scalloping loss; WCPL: worst-case processing loss.}
+  \label{tab:metrics}
+  \input{tables/metrics}
+\end{table}
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=\linewidth]{app_compare_dark.png}
+  \caption{Window Comparison in dark mode: responses, shapes, the nine figures of merit and the
+  trade-off chart. Dashed lines and diamonds mark the windows beyond the eight-colour palette.}
+  \label{fig:compare}
+\end{figure}
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.8\linewidth]{tradeoff.pdf}
+  \caption{Peak side-lobe level against $-3$\,dB width ($N=256$). The curve sweeps Kaiser's $\beta$ from 0 to 14.}
+  \label{fig:tradeoff}
+\end{figure}
+
+\subsection{How far apart must two tones be?}
+Figure~\ref{fig:resolution} shows, for a level difference $\Delta L$ between the tones, the
+smallest separation at which the weaker tone is still detectable. At $\Delta L=60$\,dB and
+$N=256$:
+\begin{itemize}
+  \item Kaiser ($\beta=8.6$) needs 2.88 bins; Dolph--Chebyshev 3.56, Blackman--Harris 3.66 and
+        Nuttall 3.69; Blackman 4.75; Hann 7.59.
+  \item Hamming needs 77.5 bins because its far side lobes decay slowly.
+  \item The rectangular window masks the weak tone at any separation.
+\end{itemize}
+For nearly equal tones the order reverses: the rectangular window resolves them at its $-6$\,dB
+width of 1.2 bins. Each curve stays flat until $\Delta L$ approaches the window's side-lobe level,
+then climbs at a rate set by its roll-off. The Resolution tab (Figure~\ref{fig:restab}) computes
+this for any selection and opens the best choice in the explorer.
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.8\linewidth]{resolution.pdf}
+  \caption{Smallest detectable separation against level difference ($N=256$; gaps: masked at any separation).}
+  \label{fig:resolution}
+\end{figure}
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=\linewidth]{app_resolution.png}
+  \caption{The Resolution tab ($N=64$, $\Delta L=60$\,dB): curves per window and the verdict for each.}
+  \label{fig:restab}
+\end{figure}
+
+% ------------------------------------------------------------------ 5
+\section{Validation and Testing}
+\begin{itemize}
+  \item \textbf{Automated tests (37, all passing):}
+        \begin{itemize}
+          \item the FFT against a direct DFT, and window identities;
+          \item closed forms for gain, ENBW, null positions, widths and scalloping;
+          \item published side-lobe levels, including Nuttall's $-93.3$\,dB and the exact
+                Dolph--Chebyshev level;
+          \item roll-off rates, detectability, and the noise level predicted from ENBW;
+          \item ten DOM tests of the interface, including shared links and dark mode.
+        \end{itemize}
+        They run on every push before anything is deployed.
+  \item \textbf{Independent cross-check} (Table~\ref{tab:validation}): SciPy's windows~\cite{scipy}
+        with a brute-force $2^{21}$-point FFT, for all twelve windows. Widths agree to about
+        $10^{-8}$ bins, side-lobe levels to $1.6\times10^{-3}$\,dB, and null positions to the
+        reference grid ($1.2\times10^{-4}$ bins).
+  \item \textbf{Literature} (Table~\ref{tab:harris}): several entries of Harris's Table~I differ from
+        the exact values by more than their rounding: the Blackman $-3$/$-6$\,dB widths
+        (1.64/2.30 bins, published 1.68/2.35), the Blackman--Harris $-6$\,dB width, the Hamming
+        scalloping loss and the Hann side-lobe level. Our values agree with SciPy and with closed
+        forms.
+  \item \textbf{In a real browser:} automated screenshots of every view, a phone-width layout
+        with no horizontal scrolling, no script errors, and a production build checked on each push.
+\end{itemize}
+
+\begin{fixedtable}
+  \small
+  \caption{Largest $|\text{app}-\text{SciPy}|$ over the twelve windows ($N=256$; roll-off at $N=1024$).}
+  \label{tab:validation}
+  \input{tables/validation}
+\end{fixedtable}
+
+\begin{fixedtable}
+  \footnotesize
+  \caption{App value / value published in Harris~\cite{harris}, Table~I. Bold: differs by more than the table's rounding.}
+  \label{tab:harris}
+  \input{tables/harris}
+\end{fixedtable}
+
+% ------------------------------------------------------------------ 6
+\section{Challenges and How They Were Addressed}
+\begin{enumerate}[leftmargin=1.4em]
+  \item \textbf{Reference values disagreed with our engine.} A unit test against the published
+        Blackman $-3$\,dB width failed. Closed forms and SciPy both confirmed our value. The tests now
+        use closed forms, and SciPy is the external reference.
+  \item \textbf{Measuring lobes precisely.} Read straight off an FFT, widths and side lobes depend on
+        the zero-padding. Refining on the exact DTFT removed that dependence.
+  \item \textbf{The periodic Dolph--Chebyshev window is not equiripple.} The periodic form drops one
+        sample of the symmetric window, and for Chebyshev windows that end sample is large. At
+        $N=256$, 60\,dB reads $-56.3$\,dB and 100\,dB reads $-95.6$\,dB. SciPy agrees, so this is
+        the definition, not a bug. The symmetric form, which is exactly equiripple, is what the test
+        checks.
+  \item \textbf{Same name, different window.} SciPy's \texttt{nuttall} is Nuttall's minimum 4-term
+        Blackman--Nuttall window ($-98$\,dB). We use his continuous-derivative window ($-93.3$\,dB,
+        $-18$\,dB/octave), which adds a distinct trade-off, and the cross-check builds that window
+        from its coefficients.
+  \item \textbf{An edge effect in detectability.} A $-60$\,dB tone next to a rectangular window first
+        came out ``detectable at 128 bins''. At exactly $N/2$ only half a side lobe remains, ending on a
+        null. Separations within the last bin are now treated as masked.
+  \item \textbf{Interactive plots and the demo video.} The plots once froze while a slider moved
+        (a missing redraw). The recorded video once ran 17\,\% long because of how still frames were
+        timed. Both were found by checking the output and fixed at the root.
+  \item \textbf{Tooling.} The newest Capacitor CLI needs Node 24, so the app uses Capacitor 8.
+        Building for iOS needs macOS, so iPhones use the installable web app.
+\end{enumerate}
+
+% ------------------------------------------------------------------ 7
+\section{Conclusion and Future Work}
+The project meets all six objectives. One code base gives an interactive, validated analyzer that
+runs on the web, installs on phones, and builds for Android and iOS. Beyond showing leakage, it
+puts numbers on every trade-off: nine figures of merit per window, and the separation two tones
+need before the weaker one shows. Its validation surfaced real inaccuracies in a classic
+reference table. Possible extensions:
+\begin{itemize}
+  \item signed release builds for the app stores;
+  \item further windows (DPSS/Slepian);
+  \item time-frequency (spectrogram) views;
+  \item analysing recorded audio instead of synthetic tones.
+\end{itemize}
+
+\begin{thebibliography}{9}
+  \bibitem{harris} F.~J. Harris, ``On the use of windows for harmonic analysis with the discrete
+    Fourier transform,'' \emph{Proc.\ IEEE}, vol.~66, no.~1, pp.~51--83, Jan.~1978.
+  \bibitem{oppenheim} A.~V. Oppenheim and R.~W. Schafer, \emph{Discrete-Time Signal Processing},
+    3rd~ed. Pearson, 2010, chs.~7 and~10.
+  \bibitem{kaiser} J.~F. Kaiser and R.~W. Schafer, ``On the use of the $I_0$-sinh window for
+    spectrum analysis,'' \emph{IEEE Trans.\ Acoust., Speech, Signal Process.}, vol.~28, no.~1,
+    pp.~105--107, Feb.~1980.
+  \bibitem{nuttall} A.~H. Nuttall, ``Some windows with very good sidelobe behavior,''
+    \emph{IEEE Trans.\ Acoust., Speech, Signal Process.}, vol.~29, no.~1, pp.~84--91, Feb.~1981.
+  \bibitem{scipy} P.~Virtanen \emph{et al.}, ``SciPy 1.0: Fundamental algorithms for scientific
+    computing in Python,'' \emph{Nature Methods}, vol.~17, pp.~261--272, 2020.
+\end{thebibliography}
+
+\end{document}

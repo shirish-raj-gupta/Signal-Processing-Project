@@ -42,6 +42,32 @@ def leakage_figures(page: Page) -> None:
     page.screenshot(path=FIGURES / "app_leakage.png")
 
 
+def final_figures(page: Page) -> None:
+    """Views added for the final report: resolution, noise floor, dark mode with the trade-off chart."""
+    page.goto(URL)
+    page.click("#tab-res")
+    settle(page)
+    page.screenshot(path=FIGURES / "app_resolution.png")
+
+    page.goto(URL)
+    page.check("#l-noise")
+    settle(page)
+    page.fill("#l-noise-db", "-80")
+    page.select_option("#l-win", "hann")
+    page.fill("#l-f1", "10.5")
+    settle(page)
+    spectrum_plot(page, "spec_noise.png")
+
+    page.goto(URL)
+    page.click("#tab-cmp")
+    for win in ("kaiser", "bartlett", "nuttall", "chebyshev"):
+        page.check(f"input[value={win}]")
+    page.click("#theme")
+    settle(page)
+    page.screenshot(path=FIGURES / "app_compare_dark.png", full_page=True)
+    page.click("#theme")  # the theme is remembered across page loads
+
+
 def comparison_figure(page: Page) -> None:
     page.goto(URL)
     page.click("#tab-cmp")
@@ -59,6 +85,7 @@ def main() -> None:
         desktop.on("pageerror", lambda e: errors.append(str(e)))
         leakage_figures(desktop)
         comparison_figure(desktop)
+        final_figures(desktop)
 
         phone = browser.new_page(viewport={"width": 390, "height": 844}, device_scale_factor=2, is_mobile=True)
         phone.on("pageerror", lambda e: errors.append(str(e)))

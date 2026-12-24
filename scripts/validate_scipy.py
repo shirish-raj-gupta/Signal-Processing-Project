@@ -214,7 +214,7 @@ def write_tradeoff_figure(app: dict) -> None:
     sweep = app["kaiserSweep"]
     ax.plot([s["bw3"] for s in sweep], [s["psl"] for s in sweep], color=COLOR["kaiser"], lw=1.6, zorder=2)
     for s in sweep:
-        if s["beta"] in (0, 2, 4, 6, 10, 12, 14):  # β = 8 would sit on the Blackman label
+        if s["beta"] in (0, 6, 10, 12, 14):  # β = 2, 4, 8 would sit on the Tukey, Bartlett, Blackman labels
             ax.plot(s["bw3"], s["psl"], "o", ms=3.5, color=COLOR["kaiser"], zorder=3)
             text = "Kaiser β=14" if s["beta"] == 14 else f"β={s['beta']:g}"
             ax.annotate(text, (s["bw3"], s["psl"]), xytext=(5, 2), textcoords="offset points",

@@ -12,9 +12,13 @@
     "metrics": "node --experimental-strip-types scripts/export-metrics.ts"
   },
   "dependencies": {
+    "@capacitor/android": "^8.7.2",
+    "@capacitor/core": "^8.7.2",
+    "@capacitor/ios": "^8.7.2",
     "uplot": "^1.6.32"
   },
   "devDependencies": {
+    "@capacitor/cli": "^8.7.2",
     "happy-dom": "^21.0.4",
     "typescript": "^7.0.2",
     "vite": "^7.3.8",

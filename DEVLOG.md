@@ -99,3 +99,15 @@ Running log of design decisions, problems met and how they were fixed. Source fo
   window came out "detectable at 128 bins" (N = 256). At exactly N/2 the leakage envelope covers
   only half a side lobe, ending on the kernel's null. **Fix:** separations within the last bin
   before N/2 count as masked.
+
+## 2026-12-24 — Delivery: PWA, Android, iOS, CI
+
+- **Problem: the newest Capacitor CLI needs Node 24.** npm installed CLI 8.7.2 next to core 9.2.1,
+  a mismatched pair, because CLI 9 requires Node ≥ 24 and this machine runs 23.5. **Fix:** every
+  Capacitor package is pinned to major 8, which works on Node ≥ 22 locally and in CI.
+- **iOS on Windows.** `cap add ios` works here (Swift Package Manager, no CocoaPods), but building
+  needs macOS and Xcode. iPhones use the installable web app instead.
+- **CI** (GitHub Actions) on every push: tests, build, publish `dist/` to the `gh-pages` branch,
+  build the debug APK with JDK 21, and attach it to the `android-latest` release. The first run
+  passed. GitHub did not switch Pages on by itself after the first `gh-pages` push; that needs a
+  one-time setting in the repository (Settings → Pages → Deploy from branch `gh-pages`).

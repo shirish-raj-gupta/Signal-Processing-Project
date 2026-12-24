@@ -24,7 +24,7 @@ from pathlib import Path
 from playwright.sync_api import Page, sync_playwright
 
 ROOT = Path(__file__).resolve().parents[1]
-OUT = ROOT / "deliverables" / "SP09_MidTerm_Demo.mp4"
+OUT = ROOT / "deliverables" / "SP09_Final_Demo.mp4"
 URL = "http://localhost:4173/"
 VIEW_W, VIEW_H, SCALE = 1280, 640, 1.5  # CSS viewport x device scale = 1920x960 frames
 W, H, BAND, FPS = 1920, 960, 120, 30  # 120 px caption band below -> 1920x1080 video
@@ -280,6 +280,13 @@ def storyboard(d: Demo, facts: dict) -> None:
     d.choose("#l-pad", "16")
     d.wait(4600)
 
+    # --- Noise and ENBW
+    d.say("White noise: the dashed line is the noise floor predicted from the window's ENBW")
+    d.click("#l-noise")
+    d.point("#p-spec", 0.85, 0.62)
+    d.wait(4600)
+    d.click("#l-noise")
+
     # --- Time domain
     d.say("Time domain: the window tapers both ends of the record, x[n]·w[n]")
     d.scroll(420)
@@ -345,21 +352,46 @@ def storyboard(d: Demo, facts: dict) -> None:
     d.say(None)
     d.scroll(0)
 
-    # --- Symmetric definition (left on for the rest of the comparison scenes)
-    d.say("Symmetric (filter-design) definition: e.g. Hann ENBW becomes 1.524 bins at N = 64")
-    d.click("#c-sym")
-    d.expect(f"{row('Hann')} td:nth-of-type(6)", "1.524")
-    d.scroll(330)
-    d.point(f"{row('Hann')} td:nth-of-type(6)")
+    # --- New windows, roll-off and the trade-off chart
+    d.say("Twelve windows: Nuttall and Dolph–Chebyshev added here, drawn dashed")
+    d.click('#c-wins input[value="nuttall"]')
+    d.click('#c-wins input[value="chebyshev"]')
+    d.wait(3600)
+    d.say("The last column measures how fast the side lobes fall off, in dB per octave")
+    d.point(f"{row('Nuttall')} td:nth-of-type(9)")
     d.wait(4200)
+    d.say("The trade-off chart places each window by side-lobe level against main-lobe width")
+    d.point("#c-scatter", 0.5, 0.6)
+    d.wait(4800)
     d.say(None)
     d.scroll(0)
 
-    # --- Full frequency range
-    d.say("Full range: Hann and Blackman side lobes decay fast, Hamming's decay slowly")
-    d.choose("#c-range", "full")
-    d.point("#p-resp", 0.85, 0.6)
-    d.wait(5000)
+    # --- Resolution analyser
+    d.say("Resolution: how far apart two tones must be before the weaker one shows")
+    d.click("#tab-res")
+    d.point("#p-res", 0.55, 0.5)
+    d.wait(4200)
+    d.expect('#r-table tbody tr:has(th:text-is("Rectangular"))', "masked")
+    kaiser = float(d.text('#r-table tbody tr:has(th:has-text("Kaiser")) td:nth-of-type(1)'))
+    if kaiser >= 3.5:
+        raise AssertionError(f"Kaiser needs {kaiser} bins; the caption says about 3")
+    d.say("At 60 dB below, the rectangular window masks it; Kaiser needs only about 3 bins")
+    d.point('#r-table tbody tr:has(th:has-text("Kaiser")) td:nth-of-type(1)')
+    d.wait(4600)
+    d.say("One click opens the best window in the Leakage Explorer with the weak tone set up")
+    d.click("#r-try")
+    d.point("#p-spec", 0.5, 0.45)
+    d.wait(4800)
+
+    # --- Theory, dark mode
+    d.say("A Theory tab explains leakage, the figures of merit and how to choose a window")
+    d.click("#tab-theory")
+    d.wait(4000)
+    d.say("Dark mode, CSV and PNG export, and links that restore every setting")
+    d.click("#theme")
+    d.click("#tab-cmp")
+    d.wait(4600)
+    d.click("#theme")
 
     # --- Phone layout
     d.say(None)
@@ -383,28 +415,21 @@ def storyboard(d: Demo, facts: dict) -> None:
     d.wait(10000)
 
 
-TITLE = """<div class="eyebrow">EE4999 Signal Processing Project · Mid-Term Demo</div>
+TITLE = """<div class="eyebrow">EE4999 Signal Processing Project · Final Demo</div>
 <h1>SP09 · Windowing Effects and Spectral Leakage Analyzer</h1>
 <p>Compare common windows on finite sinusoids and measure main-lobe width and side-lobe levels</p>
 <div class="rule"></div>
 <p>{author}</p>"""
 
-STATUS = """<div class="eyebrow">Mid-term status</div>
+STATUS = """<div class="eyebrow">Final build</div>
+<h1>Live, installable and validated</h1>
 <div class="rule"></div>
-<div class="cols">
-<div><h2>Done</h2><ul>
-<li>Leakage Explorer and Window Comparison</li>
-<li>7 windows, 8 measured figures of merit</li>
-<li>Responsive layout for phones</li>
-<li>{passed} automated tests and SciPy validation</li>
-</ul></div>
-<div><h2>Next</h2><ul>
-<li>Bartlett, Tukey, Gaussian, Nuttall, Dolph–Chebyshev</li>
-<li>Side-lobe roll-off and two-tone resolution analyser</li>
-<li>Export, offline PWA, Android and iOS builds</li>
-<li>Public live link</li>
-</ul></div>
-</div>"""
+<ul>
+<li>Live app: shirish-raj-gupta.github.io/Signal-Processing-Project</li>
+<li>Android APK on the repository's android-latest release · iOS project included</li>
+<li>12 windows · 9 figures of merit · two-tone resolution analysis · offline PWA</li>
+<li>{passed} automated tests · every window cross-checked against SciPy</li>
+</ul>"""
 
 
 def gather_facts() -> dict:

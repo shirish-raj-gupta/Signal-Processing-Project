@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+
 import { beforeAll, describe, expect, it } from 'vitest';
 import html from '../index.html?raw';
 
@@ -94,5 +95,39 @@ describe('Window Comparison', () => {
     const row = rows().at(-1)!;
     expect(row.querySelector('th')?.textContent).toBe('Kaiser, β = 3.0');
     expect(cell(row, 0).textContent).toBe('2.77'); // 2·√(1 + (β/π)²)
+  });
+});
+
+describe('Resolution', () => {
+  const rowText = (name: string) =>
+    Array.from(document.querySelectorAll('#r-table tbody tr')).find((r) => r.querySelector('th')?.textContent === name)
+      ?.textContent ?? '';
+
+  it('reports a −60 dB neighbour as masked under the rectangular window only', () => {
+    el<HTMLButtonElement>('#tab-res').click();
+    expect(rowText('Rectangular')).toContain('masked by leakage');
+    expect(rowText('Blackman–Harris')).toMatch(/detectable \d+\.\d\d bins apart/);
+  });
+
+  it('opens the best window in the Leakage Explorer with the weak tone set up', async () => {
+    el<HTMLButtonElement>('#r-try').click();
+    await frame();
+    expect(el('#view-leak').hidden).toBe(false);
+    expect(el<HTMLInputElement>('#l-t2').checked).toBe(true);
+    expect(el<HTMLInputElement>('#l-a2').value).toBe('-60');
+  });
+});
+
+describe('Shareable link and theme', () => {
+  it('keeps the settings and the open tab in the URL', async () => {
+    await frame();
+    expect(location.hash).toContain('l-t2=1');
+    expect(location.hash).toContain('tab=tab-leak');
+  });
+
+  it('switches to the dark palette', () => {
+    el<HTMLButtonElement>('#theme').click();
+    expect(document.documentElement.dataset.theme).toBe('dark');
+    expect(el('#theme').getAttribute('aria-pressed')).toBe('true');
   });
 });

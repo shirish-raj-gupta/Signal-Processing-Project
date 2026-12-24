@@ -8,7 +8,12 @@
     "src/style.css": [],
     "package.json": ["src/dsp/dsp.test.ts", "src/main.test.ts"],
     "package-lock.json": ["src/dsp/dsp.test.ts", "src/main.test.ts"],
-    "scripts/**": []
+    "scripts/**": [],
+    "public/**": [],
+    ".github/**": [],
+    "capacitor.config.json": [],
+    "android/**": [],
+    "ios/**": []
   },
   "empty_lanes": ["report/**"]
 }
